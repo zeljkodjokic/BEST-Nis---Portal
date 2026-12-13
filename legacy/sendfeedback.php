@@ -1,1 +1,0 @@
-<?phpinclude("func.php");session_start();$app = $_POST["app"];$type = $_POST["type"];$feedback = $_POST["feedback"] . "\nBy: " . $_SESSION["korisnik"]["user"];giveFeedback($app, $type, $feedback);?>

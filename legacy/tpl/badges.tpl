@@ -1,1 +1,0 @@
-<br><br><br><h2>Bedževi:</h2><br><center>    {foreach item=z key=i from=$znacke name=foo}        <div style="float:left;width:74px;margin-bottom:4px">            <img src="{$z.putanja}" title="{$z.opis}" {if $admin== "true"} class="badgeIcon"            onclick="DeleteBadgeFromMember({$z.id})"{/if}/>        </div>    {/foreach}</center><br><br><br>
