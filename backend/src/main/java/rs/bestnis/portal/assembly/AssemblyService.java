@@ -34,8 +34,28 @@ public class AssemblyService {
     }
 
     @Transactional
+    public Meeting update(UUID id, AssemblyController.UpdateInput input, String actor) {
+        MeetingRow meeting = rowForUpdate(id);
+        requireOwner(meeting, actor);
+        requireDraft(meeting);
+        if (meeting.version() != input.version()) conflict("Sednica je već izmenjena. Osvežite pregled.");
+        if (!input.scheduledAt().isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Datum sednice mora biti u budućnosti.");
+        }
+        int updated = jdbc.sql("""
+                UPDATE assembly_meeting SET title=:title,meeting_type=:type,scheduled_at=:scheduled,location=:location,
+                    version=version+1 WHERE id=:id AND status='DRAFT' AND version=:version
+                """)
+                .param("title", input.title().strip()).param("type", input.type().name())
+                .param("scheduled", input.scheduledAt()).param("location", input.location().strip())
+                .param("id", id).param("version", input.version()).update();
+        if (updated != 1) conflict("Sednica je već izmenjena. Osvežite pregled.");
+        return get(id, actor);
+    }
+
+    @Transactional
     public Meeting addAgendaItem(UUID id, AssemblyController.AgendaInput input, String actor) {
-        MeetingRow meeting = row(id);
+        MeetingRow meeting = rowForUpdate(id);
         requireOwner(meeting, actor);
         requireDraft(meeting);
         Integer position = jdbc.sql("SELECT COALESCE(MAX(position) + 1, 0) FROM assembly_agenda_item WHERE meeting_id=:id")
@@ -48,29 +68,58 @@ public class AssemblyService {
                 .param("item", UUID.randomUUID()).param("meeting", id).param("position", position)
                 .param("title", input.title().strip()).param("description", input.description().strip())
                 .param("actor", actor).param("now", OffsetDateTime.now(ZoneOffset.UTC)).update();
+        incrementVersion(id);
+        return get(id, actor);
+    }
+
+    @Transactional
+    public Meeting updateAgendaItem(UUID id, UUID itemId, AssemblyController.AgendaInput input, String actor) {
+        MeetingRow meeting = rowForUpdate(id);
+        requireOwner(meeting, actor);
+        requireDraft(meeting);
+        int updated = jdbc.sql("""
+                UPDATE assembly_agenda_item SET title=:title,description=:description
+                WHERE id=:item AND meeting_id=:meeting
+                """)
+                .param("title", input.title().strip()).param("description", input.description().strip())
+                .param("item", itemId).param("meeting", id).update();
+        if (updated != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tačka dnevnog reda nije pronađena.");
+        incrementVersion(id);
+        return get(id, actor);
+    }
+
+    @Transactional
+    public Meeting deleteAgendaItem(UUID id, UUID itemId, String actor) {
+        MeetingRow meeting = rowForUpdate(id);
+        requireOwner(meeting, actor);
+        requireDraft(meeting);
+        int deleted = jdbc.sql("DELETE FROM assembly_agenda_item WHERE id=:item AND meeting_id=:meeting")
+                .param("item", itemId).param("meeting", id).update();
+        if (deleted != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tačka dnevnog reda nije pronađena.");
+        incrementVersion(id);
         return get(id, actor);
     }
 
     @Transactional
     public Meeting announce(UUID id, AssemblyController.AnnounceInput input, String actor) {
-        MeetingRow meeting = row(id);
+        MeetingRow meeting = rowForUpdate(id);
         requireOwner(meeting, actor);
         requireDraft(meeting);
         if (!meeting.scheduledAt().isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
             conflict("Sednica čiji je termin prošao ne može se objaviti.");
         }
         if (agenda(id).isEmpty()) conflict("Dodajte najmanje jednu tačku dnevnog reda pre objave poziva.");
-        jdbc.sql("UPDATE assembly_meeting SET status='ANNOUNCED', notice_reference=:reference WHERE id=:id AND status='DRAFT'")
+        jdbc.sql("UPDATE assembly_meeting SET status='ANNOUNCED', notice_reference=:reference,version=version+1 WHERE id=:id AND status='DRAFT'")
                 .param("reference", input.noticeReference().strip()).param("id", id).update();
         return get(id, actor);
     }
 
     @Transactional
     public Meeting cancel(UUID id, AssemblyController.CancelInput input, String actor) {
-        MeetingRow meeting = row(id);
+        MeetingRow meeting = rowForUpdate(id);
         requireOwner(meeting, actor);
         if (!List.of("DRAFT", "ANNOUNCED").contains(meeting.status())) conflict("Sednicu više nije moguće otkazati.");
-        jdbc.sql("UPDATE assembly_meeting SET status='CANCELLED', cancellation_reference=:reference WHERE id=:id")
+        jdbc.sql("UPDATE assembly_meeting SET status='CANCELLED', cancellation_reference=:reference,version=version+1 WHERE id=:id")
                 .param("reference", input.reference().strip()).param("id", id).update();
         return get(id, actor);
     }
@@ -93,13 +142,26 @@ public class AssemblyService {
     }
 
     private MeetingRow row(UUID id) {
-        return jdbc.sql("""
+        return findMeeting(id, false);
+    }
+
+    private MeetingRow rowForUpdate(UUID id) {
+        return findMeeting(id, true);
+    }
+
+    private MeetingRow findMeeting(UUID id, boolean lock) {
+        String sql = """
                 SELECT id,title,meeting_type AS type,scheduled_at AS scheduledAt,location,status,
                        notice_reference AS noticeReference,cancellation_reference AS cancellationReference,
                        created_by AS createdBy,version
                 FROM assembly_meeting WHERE id=:id
-                """).param("id", id).query(MeetingRow.class).optional()
+                """ + (lock ? " FOR UPDATE" : "");
+        return jdbc.sql(sql).param("id", id).query(MeetingRow.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sednica nije pronađena."));
+    }
+
+    private void incrementVersion(UUID id) {
+        jdbc.sql("UPDATE assembly_meeting SET version=version+1 WHERE id=:id").param("id", id).update();
     }
 
     private List<AgendaItem> agenda(UUID id) {

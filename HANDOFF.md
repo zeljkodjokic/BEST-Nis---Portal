@@ -339,3 +339,12 @@ Implementiran je osnovni tok evidencije sednice: nacrt → unos dnevnog reda →
 - Provere: `AssemblyFlowTest` 3/3 i ceo Maven suite 35/35, bez grešaka/preskakanja, na H2; Flyway V1–V9 uspešno primenjene. Angular `npm run build` uspešan (380.67 kB raw; 85.92 kB procenjeni prenos). `assembly.yaml` i `polls.yaml` parsirani lokalnim SnakeYAML proverivačem; nije korišćen OpenAPI validator.
 - Otvoreno: browser smoke, test migracije na lokalnom PostgreSQL-u, uređivanje/brisanje tačaka u nacrtu i markiranje održane sednice sa referencom zapisnika. Prisustvo i registar odluka su sledeće odvojene funkcionalnosti; pravila kvoruma i formalnog glasanja ne zaključavati bez potvrde. Tajna glasačka kutija nije implementirana.
 - Sledeće: pripremiti kontrolisan GitHub commit sa kodom. U ovoj radnoj kopiji `.git` ne postoji; pre push-a tražiti GitHub remote/repozitorijum i potvrditi da li korisnik želi da izostavi sve dokumente ili samo Agent/Handoff/opisne beleške. `.env`, `legacy/`, build izlaze i lokalne zavisnosti moraju ostati izvan push-a.
+## 16. Ispravke sednice dok je nacrt — završeno 13.12.2026.
+
+- Dovršeno: IO/SECRETARY mogu izmeniti svoje podatke sednice uz optimistic concurrency preko ersion; tačke dnevnog reda mogu se menjati/brisati samo autoru dok je status DRAFT. Zaključavanje sednice sprečava konkurentne izmene; svaka izmena/agendna promena podiže verziju. Posle objave sve izmene ostaju zabranjene.
+- Fajlovi: ackend/src/main/java/rs/bestnis/portal/assembly/AssemblyController.java, AssemblyService.java, ackend/src/test/java/rs/bestnis/portal/assembly/AssemblyFlowTest.java, rontend/src/app/portal-api.ts, ssembly.component.ts/.html, docs/openapi/assembly.yaml, docs/27_SKUPSTINA_SEDNICE_I_DNEVNI_RED.md.
+- API: PUT /api/v1/assembly/meetings/{id}, PUT/DELETE /api/v1/assembly/meetings/{id}/agenda/{itemId}.
+- Provere: Maven ceo suite 36/36 na H2 (Flyway V1–V9); Angular build uspešan (383.13 kB raw, 86.18 kB procenjeni transfer); ssembly.yaml SnakeYAML parsiranje uspešno, 6 putanja; git diff --check čist. Nije pokrenuta PostgreSQL/browser provera.
+- Sledeće: označavanje sednice održanom uz obaveznu referencu zapisnika; potom browser smoke i test migracija na PostgreSQL-u. Formalni quorum/glasanje ostaju van obima.
+
+- Završna UI dopuna: brisanje tačke zahteva eksplicitnu browser potvrdu; Angular build ponovo uspešan (383.19 kB raw, 86.16 kB estimated transfer).

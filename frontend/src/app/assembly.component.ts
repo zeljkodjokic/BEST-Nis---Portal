@@ -19,8 +19,12 @@ export class AssemblyComponent implements OnInit {
   readonly notice = signal('');
   readonly showCreate = signal(false);
   readonly showAgenda = signal(false);
+  readonly showMeetingEdit = signal(false);
+  readonly editingAgendaId = signal<string | null>(null);
   readonly draft = signal({ title: '', type: 'ORDINARY', scheduledAt: '', location: '' });
   readonly agendaDraft = signal({ title: '', description: '' });
+  readonly meetingEdit = signal({ title: '', type: 'ORDINARY', scheduledAt: '', location: '', version: 0 });
+  readonly agendaEdit = signal({ title: '', description: '' });
   readonly reference = signal('');
 
   ngOnInit(): void { void this.refresh(); }
@@ -37,7 +41,8 @@ export class AssemblyComponent implements OnInit {
   async select(item: AssemblyMeetingSummary): Promise<void> {
     try {
       const detail = await this.api.assemblyMeeting(item.id);
-      this.selected.set(detail); this.reference.set(''); this.showAgenda.set(false);
+      this.selected.set(detail); this.reference.set(''); this.showAgenda.set(false); this.showMeetingEdit.set(false); this.editingAgendaId.set(null);
+      this.meetingEdit.set({ title: detail.title, type: detail.type, scheduledAt: this.localDateTime(detail.scheduledAt), location: detail.location, version: detail.version });
     } catch (error) { this.fail(error); }
   }
 
@@ -60,6 +65,44 @@ export class AssemblyComponent implements OnInit {
     this.notice.set('Tačka dnevnog reda je dodata.');
   }
 
+  async updateMeeting(event: Event): Promise<void> {
+    event.preventDefault();
+    const meeting = this.selected();
+    if (!meeting) return;
+    const value = this.meetingEdit();
+    const saved = await this.perform(() => this.api.updateAssemblyMeeting(meeting.id, {
+      ...value, scheduledAt: new Date(value.scheduledAt).toISOString(), version: meeting.version
+    }));
+    if (!saved) return;
+    this.showMeetingEdit.set(false);
+    this.notice.set('Podaci sednice su izmenjeni.');
+  }
+
+  beginEditAgenda(item: { id: string; title: string; description: string }): void {
+    this.editingAgendaId.set(item.id);
+    this.agendaEdit.set({ title: item.title, description: item.description });
+  }
+
+  async updateAgenda(event: Event, itemId: string): Promise<void> {
+    event.preventDefault();
+    const meeting = this.selected();
+    if (!meeting) return;
+    const saved = await this.perform(() => this.api.updateAssemblyAgendaItem(meeting.id, itemId, this.agendaEdit()));
+    if (!saved) return;
+    this.editingAgendaId.set(null);
+    this.notice.set('Tačka dnevnog reda je izmenjena.');
+  }
+
+  async deleteAgenda(itemId: string): Promise<void> {
+    const meeting = this.selected();
+    if (!meeting) return;
+    if (!window.confirm('Obrisati ovu tačku dnevnog reda?')) return;
+    const saved = await this.perform(() => this.api.deleteAssemblyAgendaItem(meeting.id, itemId));
+    if (!saved) return;
+    this.editingAgendaId.set(null);
+    this.notice.set('Tačka dnevnog reda je uklonjena.');
+  }
+
   async action(action: 'announce' | 'cancel'): Promise<void> {
     const meeting = this.selected();
     if (!meeting) return;
@@ -76,6 +119,11 @@ export class AssemblyComponent implements OnInit {
 
   type(value: string): string {
     return ({ ORDINARY: 'Redovna', EXTRAORDINARY: 'Vanredna', VIRTUAL: 'Virtuelna' } as Record<string, string>)[value] ?? value;
+  }
+
+  private localDateTime(value: string): string {
+    const date = new Date(value);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
 
   private async perform(action: () => Promise<AssemblyMeeting>): Promise<boolean> {

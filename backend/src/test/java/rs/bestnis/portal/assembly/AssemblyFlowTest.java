@@ -74,4 +74,36 @@ class AssemblyFlowTest extends DatabaseIntegrationTest {
         assertThat(cancelled.cancellationReference()).isEqualTo("OTKAZ-2");
         assertThat(assembly.list("clan")).extracting(AssemblyService.MeetingSummary::status).contains("CANCELLED");
     }
+
+    @Test void creatorCanCorrectDraftAndAgendaUntilAnnouncement() {
+        var meeting = assembly.create(new AssemblyController.CreateInput("Skupština", AssemblyController.MeetingType.ORDINARY,
+                OffsetDateTime.now(ZoneOffset.UTC).plusDays(10), "Sala"), "sekretar");
+        var edited = assembly.update(meeting.id(), new AssemblyController.UpdateInput(meeting.version(), "Redovna skupština",
+                AssemblyController.MeetingType.EXTRAORDINARY, OffsetDateTime.now(ZoneOffset.UTC).plusDays(12), "Online"), "sekretar");
+        assertThat(edited.title()).isEqualTo("Redovna skupština");
+        assertThat(edited.type()).isEqualTo("EXTRAORDINARY");
+        assertThat(edited.location()).isEqualTo("Online");
+        assertThat(edited.version()).isGreaterThan(meeting.version());
+
+        assertThatThrownBy(() -> assembly.update(meeting.id(), new AssemblyController.UpdateInput(meeting.version(), "Zastarelo",
+                AssemblyController.MeetingType.ORDINARY, OffsetDateTime.now(ZoneOffset.UTC).plusDays(14), "Sala"), "sekretar"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode").isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+
+        var first = assembly.addAgendaItem(meeting.id(), new AssemblyController.AgendaInput("Stara tačka", "Stari opis"), "sekretar");
+        var item = first.agenda().getFirst();
+        var corrected = assembly.updateAgendaItem(meeting.id(), item.id(), new AssemblyController.AgendaInput("Ispravljena tačka", "Novi opis"), "sekretar");
+        assertThat(corrected.agenda()).singleElement().satisfies(value -> {
+            assertThat(value.title()).isEqualTo("Ispravljena tačka");
+            assertThat(value.description()).isEqualTo("Novi opis");
+        });
+        assertThat(assembly.deleteAgendaItem(meeting.id(), item.id(), "sekretar").agenda()).isEmpty();
+        assertThatThrownBy(() -> assembly.updateAgendaItem(meeting.id(), item.id(), new AssemblyController.AgendaInput("Ponovo", ""), "sekretar"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode").isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
+        assertThatThrownBy(() -> assembly.update(meeting.id(), new AssemblyController.UpdateInput(edited.version(), "Nedozvoljeno",
+                AssemblyController.MeetingType.ORDINARY, OffsetDateTime.now(ZoneOffset.UTC).plusDays(14), "Sala"), "drugi"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode").isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+    }
 }

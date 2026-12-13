@@ -134,7 +134,10 @@ export class PortalApi {
   assemblyMeetings():Promise<AssemblyMeetingSummary[]>{return this.request('/assembly/meetings');}
   assemblyMeeting(id:string):Promise<AssemblyMeeting>{return this.request('/assembly/meetings/'+encodeURIComponent(id));}
   createAssemblyMeeting(body:object):Promise<AssemblyMeeting>{return this.post('/assembly/meetings',body);}
+  updateAssemblyMeeting(id:string,body:object):Promise<AssemblyMeeting>{return this.request('/assembly/meetings/'+encodeURIComponent(id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
   addAssemblyAgendaItem(id:string,body:object):Promise<AssemblyMeeting>{return this.post('/assembly/meetings/'+encodeURIComponent(id)+'/agenda',body);}
+  updateAssemblyAgendaItem(id:string,itemId:string,body:object):Promise<AssemblyMeeting>{return this.request('/assembly/meetings/'+encodeURIComponent(id)+'/agenda/'+encodeURIComponent(itemId),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+  deleteAssemblyAgendaItem(id:string,itemId:string):Promise<AssemblyMeeting>{return this.request('/assembly/meetings/'+encodeURIComponent(id)+'/agenda/'+encodeURIComponent(itemId),{method:'DELETE'});}
   assemblyMeetingAction(id:string,action:'announce'|'cancel',body:object):Promise<AssemblyMeeting>{return this.post('/assembly/meetings/'+encodeURIComponent(id)+'/'+action,body);}
   departmentHeads(department:string,on:string):Promise<DepartmentHead[]>{return this.request('/organization/heads?'+new URLSearchParams({department,on}));}
   assignOrganization(memberId:string,mandate:boolean,body:object):Promise<OrganizationProfile>{const collection=mandate?'mandates':'departments';return this.post('/members/'+encodeURIComponent(memberId)+'/'+collection,body);}

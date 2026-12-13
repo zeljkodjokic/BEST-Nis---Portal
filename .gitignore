@@ -2,6 +2,18 @@ frontend/node_modules/
 frontend/dist/
 frontend/.angular/
 backend/target/
-.env
 backend/.local/
 
+# Local environment and secret files
+.env*
+**/.env*
+
+# Legacy reference code is not part of the new application repository
+/legacy/
+
+# Local agent guidance and handoff notes
+/AGENTS.md
+/HANDOFF.md
+
+# Project documentation excluded from code-only GitHub repository
+/docs/

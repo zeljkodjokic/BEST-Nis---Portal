@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,11 @@ public class AssemblyController {
         return service.get(id, actorKey(actor));
     }
 
+    @PutMapping("/{id}") @PreAuthorize("hasAnyRole('IO', 'SECRETARY')")
+    public AssemblyService.Meeting update(@PathVariable UUID id, @Valid @RequestBody UpdateInput input, Authentication actor) {
+        return service.update(id, input, actorKey(actor));
+    }
+
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('IO', 'SECRETARY')")
     public AssemblyService.Meeting create(@Valid @RequestBody CreateInput input, Authentication actor) {
@@ -39,6 +45,17 @@ public class AssemblyController {
     @PostMapping("/{id}/agenda") @PreAuthorize("hasAnyRole('IO', 'SECRETARY')")
     public AssemblyService.Meeting addAgenda(@PathVariable UUID id, @Valid @RequestBody AgendaInput input, Authentication actor) {
         return service.addAgendaItem(id, input, actorKey(actor));
+    }
+
+    @PutMapping("/{id}/agenda/{itemId}") @PreAuthorize("hasAnyRole('IO', 'SECRETARY')")
+    public AssemblyService.Meeting updateAgenda(@PathVariable UUID id, @PathVariable UUID itemId,
+            @Valid @RequestBody AgendaInput input, Authentication actor) {
+        return service.updateAgendaItem(id, itemId, input, actorKey(actor));
+    }
+
+    @DeleteMapping("/{id}/agenda/{itemId}") @PreAuthorize("hasAnyRole('IO', 'SECRETARY')")
+    public AssemblyService.Meeting deleteAgenda(@PathVariable UUID id, @PathVariable UUID itemId, Authentication actor) {
+        return service.deleteAgendaItem(id, itemId, actorKey(actor));
     }
 
     @PostMapping("/{id}/announce") @PreAuthorize("hasAnyRole('IO', 'SECRETARY')")
@@ -59,6 +76,9 @@ public class AssemblyController {
     public enum MeetingType { ORDINARY, EXTRAORDINARY, VIRTUAL }
     public record CreateInput(@NotBlank @Size(max=200) String title, @NotNull MeetingType type,
                               @NotNull @Future OffsetDateTime scheduledAt, @NotNull @Size(max=250) String location) {}
+    public record UpdateInput(@NotNull @Min(0) Long version, @NotBlank @Size(max=200) String title,
+                              @NotNull MeetingType type, @NotNull @Future OffsetDateTime scheduledAt,
+                              @NotNull @Size(max=250) String location) {}
     public record AgendaInput(@NotBlank @Size(max=200) String title, @NotNull @Size(max=2000) String description) {}
     public record AnnounceInput(@NotBlank @Size(max=300) String noticeReference) {}
     public record CancelInput(@NotBlank @Size(max=300) String reference) {}
