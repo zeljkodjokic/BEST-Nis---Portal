@@ -1,0 +1,161 @@
+openapi: 3.1.0
+info:
+  title: BEST Portal Assembly Meetings API
+  version: 1.0.0
+  description: Evidencija sednica Skupštine i objavljenih dnevnih redova. Ne obračunava kvorum niti sprovodi formalno glasanje.
+servers:
+  - url: /api/v1
+paths:
+  /assembly/meetings:
+    get:
+      summary: Objavljene sednice i sopstveni nacrti
+      responses:
+        '200':
+          description: Dostupne sednice
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MeetingSummary' } }
+    post:
+      summary: Kreira nacrt sednice
+      description: Dozvoljeno ulogama IO i sekretara.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMeeting' }
+      responses:
+        '201':
+          description: Sačuvan nacrt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { description: Nevažeći unos ili termin nije u budućnosti }
+        '403': { description: Nedostaje upravljačka uloga }
+  /assembly/meetings/{id}:
+    get:
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses:
+        '200':
+          description: Detalji sednice i dnevni red
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '403': { description: Nacrt je dostupan samo autoru }
+        '404': { description: Sednica ne postoji }
+  /assembly/meetings/{id}/agenda:
+    post:
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgendaInput' }
+      responses:
+        '200':
+          description: Tačka je dodata u nacrt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '403': { description: Nedostaje uloga ili autorstvo nad nacrtom }
+        '409': { description: Sednica više nije nacrt }
+  /assembly/meetings/{id}/announce:
+    post:
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnnounceInput' }
+      responses:
+        '200':
+          description: Poziv je objavljen nakon dodavanja dnevnog reda
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '403': { description: Nedostaje uloga ili autorstvo nad nacrtom }
+        '409': { description: Nacrt nema dnevni red ili je termin prošao }
+  /assembly/meetings/{id}/cancel:
+    post:
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelInput' }
+      responses:
+        '200':
+          description: Sednica je otkazana uz referencu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '403': { description: Nedostaje uloga ili autorstvo nad sednicom }
+        '409': { description: Sednica više nije moguće otkazati }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: JSESSIONID }
+  parameters:
+    id: { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    CreateMeeting:
+      type: object
+      required: [title, type, scheduledAt, location]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        type: { type: string, enum: [ORDINARY, EXTRAORDINARY, VIRTUAL] }
+        scheduledAt: { type: string, format: date-time }
+        location: { type: string, maxLength: 250 }
+    AgendaInput:
+      type: object
+      required: [title, description]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+    AnnounceInput:
+      type: object
+      required: [noticeReference]
+      properties:
+        noticeReference: { type: string, minLength: 1, maxLength: 300 }
+    CancelInput:
+      type: object
+      required: [reference]
+      properties:
+        reference: { type: string, minLength: 1, maxLength: 300 }
+    MeetingSummary:
+      type: object
+      required: [id, title, type, scheduledAt, status]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { type: string, enum: [ORDINARY, EXTRAORDINARY, VIRTUAL] }
+        scheduledAt: { type: string, format: date-time }
+        status: { type: string, enum: [DRAFT, ANNOUNCED, CANCELLED, COMPLETED] }
+    Meeting:
+      type: object
+      required: [id, title, type, scheduledAt, location, status, createdBy, version, creator, agenda]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { type: string, enum: [ORDINARY, EXTRAORDINARY, VIRTUAL] }
+        scheduledAt: { type: string, format: date-time }
+        location: { type: string }
+        status: { type: string, enum: [DRAFT, ANNOUNCED, CANCELLED, COMPLETED] }
+        noticeReference: { type: [string, 'null'] }
+        cancellationReference: { type: [string, 'null'] }
+        createdBy: { type: string }
+        version: { type: integer, minimum: 0 }
+        creator: { type: boolean }
+        agenda: { type: array, items: { $ref: '#/components/schemas/AgendaItem' } }
+    AgendaItem:
+      type: object
+      required: [id, position, title, description, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer, minimum: 0 }
+        title: { type: string }
+        description: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }

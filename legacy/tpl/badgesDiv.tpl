@@ -1,0 +1,1 @@
+<center>    <div>        <h3>{$ime}</h3>        {include file="badges.tpl"}    </div>    <center>

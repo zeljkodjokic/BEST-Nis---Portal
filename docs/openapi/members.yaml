@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: BEST Portal — knjiga članova
+  version: 0.2.0
+  description: >
+    Razvojni API za upisane članove. HR, IO, NO i sekretar mogu čitati.
+    Sekretar evidentira ispravke i promene kategorije na osnovu donete odluke.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /members:
+    get:
+      summary: Pretraga knjige članova
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100, default: '' }
+        - in: query
+          name: category
+          schema: { $ref: '#/components/schemas/Category' }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+      responses:
+        '200':
+          description: Do 50 članova po prezimenu, imenu i ID-u, bez kontakt podataka
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Summary' }
+        '400': { description: Nevalidni filteri }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Nedozvoljena uloga }
+  /members/{id}:
+    parameters:
+      - $ref: 'admissions.yaml#/components/parameters/Id'
+    get:
+      summary: Profil člana
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Nedozvoljena uloga }
+        '404': { description: Član nije pronađen }
+    put:
+      summary: Sekretar evidentira ispravku kontakt podataka
+      parameters:
+        - $ref: 'admissions.yaml#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: 'admissions.yaml#/components/schemas/Decision'
+                - type: object
+                  required: [firstName, lastName, email, phone]
+                  properties:
+                    firstName: { type: string, minLength: 1, maxLength: 100 }
+                    lastName: { type: string, minLength: 1, maxLength: 100 }
+                    email:
+                      type: string
+                      maxLength: 254
+                      description: Prazan string ili validna e-mail adresa.
+                    phone: { type: string, maxLength: 40 }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '400': { description: Nevalidan unos }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Potrebna uloga sekretara i CSRF }
+        '404': { description: Član nije pronađen }
+        '409': { description: Zastarela verzija }
+  /members/{id}/category:
+    post:
+      summary: Sekretar evidentira promenu kategorije
+      description: >
+        Mladi može preći u redovne ili alumni. Redovni može preći u mlade,
+        alumni ili počasne. Ostali prelazi čekaju definisan postupak.
+      parameters:
+        - $ref: 'admissions.yaml#/components/parameters/Id'
+        - $ref: 'admissions.yaml#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: 'admissions.yaml#/components/schemas/Decision'
+                - type: object
+                  required: [category]
+                  properties:
+                    category: { $ref: '#/components/schemas/Category' }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '400': { description: Nevalidan unos }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Potrebna uloga sekretara i CSRF }
+        '404': { description: Član nije pronađen }
+        '409': { description: Zastarela verzija ili nepodržan prelaz }
+  /members/{id}/history:
+    get:
+      summary: Istorija evidencije člana
+      parameters:
+        - $ref: 'admissions.yaml#/components/parameters/Id'
+      responses:
+        '200':
+          description: Događaji po rastućoj verziji, sa kategorijom posle promene
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [version, action, category, actor, reference, createdAt]
+                  properties:
+                    version: { type: integer, format: int64 }
+                    action: { type: string, enum: [REGISTERED, PROFILE_UPDATED, CATEGORY_CHANGED] }
+                    category: { $ref: '#/components/schemas/Category' }
+                    actor: { type: string }
+                    reference: { type: string }
+                    createdAt: { type: string, format: date-time }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Nedozvoljena uloga }
+        '404': { description: Član nije pronađen }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+  responses:
+    Profile:
+      description: Profil člana
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Member' }
+  schemas:
+    Category:
+      type: string
+      enum: [YOUNG, REGULAR, ALUMNI, HONORARY]
+    Summary:
+      type: object
+      required: [id, firstName, lastName, category, registeredAt]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        registeredAt: { type: string, format: date-time }
+    Member:
+      allOf:
+        - $ref: '#/components/schemas/Summary'
+        - type: object
+          required: [email, phone, version]
+          properties:
+            email: { type: string }
+            phone: { type: string }
+            version: { type: integer, format: int64 }

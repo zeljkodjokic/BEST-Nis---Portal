@@ -1,0 +1,7 @@
+section { margin-top: 32px; padding-top: 24px; border-top: 1px solid #E2E8F0; }
+h4 { margin: 28px 0 16px; font-size: 16px; }
+.assignment { padding: 22px; margin: 14px 0; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; }
+.assignment > .stage { display: inline-block; margin-left: 12px; }
+.assignment > p { color: #5A5A5A; font-size: 12px; overflow-wrap: anywhere; line-height: 1.8; margin-top: 12px; }
+.assignment details { margin-bottom: 0; padding-bottom: 0; }
+@media (max-width: 760px) { .assignment { padding: 16px; } .assignment > .stage { margin-left: 0; margin-top: 10px; } }

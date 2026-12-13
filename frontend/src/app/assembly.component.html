@@ -1,0 +1,66 @@
+<section class="assembly">
+  <div class="assembly-head">
+    <div><p class="eyebrow">RADNI PROSTOR SKUPŠTINE</p><h2>Sednice i dnevni red</h2><p>Pripremite poziv i pregled tačaka. Evidencija prisustva, zapisnik i formalno glasanje dolaze u odvojenim koracima.</p></div>
+    @if (canManage()) { <button class="assembly-primary" (click)="showCreate.set(!showCreate())">{{ showCreate() ? 'Zatvori formu' : 'Nova sednica' }}</button> }
+  </div>
+  <p class="assembly-note"><strong>Napomena:</strong> Ovaj prostor ne obračunava kvorum i ne sprovodi formalno glasanje. Objava poziva ne dodeljuje pravo glasa.</p>
+  @if (error()) { <p class="assembly-error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="assembly-notice" role="status">{{ notice() }}</p> }
+
+  @if (showCreate() && canManage()) {
+    <form class="assembly-card assembly-form" (submit)="create($event)">
+      <h3>Pripremi sednicu</h3>
+      <label>Naslov<input required maxlength="200" [value]="draft().title" (input)="draft.update(d => ({...d,title:$any($event.target).value}))"></label>
+      <div class="assembly-grid">
+        <label>Vrsta<select [value]="draft().type" (change)="draft.update(d => ({...d,type:$any($event.target).value}))"><option value="ORDINARY">Redovna</option><option value="EXTRAORDINARY">Vanredna</option><option value="VIRTUAL">Virtuelna</option></select></label>
+        <label>Datum i vreme<input type="datetime-local" required [value]="draft().scheduledAt" (input)="draft.update(d => ({...d,scheduledAt:$any($event.target).value}))"></label>
+      </div>
+      <label>Mesto ili veza<input maxlength="250" [value]="draft().location" (input)="draft.update(d => ({...d,location:$any($event.target).value}))" placeholder="Sala / naziv platforme"></label>
+      <button class="assembly-primary" [disabled]="busy()">Sačuvaj nacrt</button>
+    </form>
+  }
+
+  <div class="assembly-layout">
+    <div class="assembly-list">
+      @if (loading()) { <p role="status">Učitavanje sednica…</p> }
+      @for (item of meetings(); track item.id) {
+        <button class="assembly-item" [class.selected]="selected()?.id === item.id" (click)="select(item)">
+          <strong>{{ item.title }}</strong><span>{{ status(item.status) }} · {{ type(item.type) }}</span><small>{{ item.scheduledAt | date:'dd.MM.yyyy. HH:mm' }}</small>
+        </button>
+      }
+      @if (!loading() && meetings().length === 0) { <p class="assembly-empty">Još nema objavljenih sednica.</p> }
+    </div>
+
+    @if (selected(); as meeting) {
+      <article class="assembly-card assembly-detail">
+        <div class="assembly-meta"><span>{{ status(meeting.status) }}</span><span>{{ type(meeting.type) }}</span></div>
+        <h3>{{ meeting.title }}</h3>
+        <p>{{ meeting.scheduledAt | date:'EEEE, d. MMMM y. · HH:mm' }}@if (meeting.location) { · {{ meeting.location }} }</p>
+        @if (meeting.noticeReference) { <p class="assembly-reference">Poziv: {{ meeting.noticeReference }}</p> }
+        @if (meeting.cancellationReference) { <p class="assembly-reference">Otkazivanje: {{ meeting.cancellationReference }}</p> }
+        <h4>Dnevni red</h4>
+        @if (meeting.agenda.length) {
+          <ol class="assembly-agenda">@for (item of meeting.agenda; track item.id) { <li><strong>{{ item.title }}</strong>@if (item.description) { <p>{{ item.description }}</p> }</li> }</ol>
+        } @else { <p class="assembly-empty">Dnevni red još nije unet.</p> }
+
+        @if (canManage() && meeting.creator && meeting.status === 'DRAFT') {
+          <button class="assembly-secondary" (click)="showAgenda.set(!showAgenda())">{{ showAgenda() ? 'Zatvori unos' : 'Dodaj tačku dnevnog reda' }}</button>
+          @if (showAgenda()) {
+            <form class="assembly-form compact" (submit)="addAgenda($event)">
+              <label>Tačka dnevnog reda<input required maxlength="200" [value]="agendaDraft().title" (input)="agendaDraft.update(d => ({...d,title:$any($event.target).value}))"></label>
+              <label>Opis<textarea maxlength="2000" [value]="agendaDraft().description" (input)="agendaDraft.update(d => ({...d,description:$any($event.target).value}))"></textarea></label>
+              <button class="assembly-primary" [disabled]="busy()">Dodaj tačku</button>
+            </form>
+          }
+          <label>Referenca zvaničnog poziva<input maxlength="300" [value]="reference()" (input)="reference.set($any($event.target).value)" placeholder="Odluka ili evidencioni broj"></label>
+          @if (meeting.agenda.length) { <button class="assembly-primary" [disabled]="busy() || !reference().trim()" (click)="action('announce')">Objavi poziv</button> }
+          <button class="assembly-secondary" [disabled]="busy() || !reference().trim()" (click)="action('cancel')">Otkaži nacrt</button>
+        }
+        @if (canManage() && meeting.creator && meeting.status === 'ANNOUNCED') {
+          <label>Referenca otkazivanja<input maxlength="300" [value]="reference()" (input)="reference.set($any($event.target).value)" placeholder="Odluka ili evidencioni broj"></label>
+          <button class="assembly-secondary" [disabled]="busy() || !reference().trim()" (click)="action('cancel')">Otkaži sednicu</button>
+        }
+      </article>
+    }
+  </div>
+</section>

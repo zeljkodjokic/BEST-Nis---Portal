@@ -1,0 +1,77 @@
+<div class="toolbar">
+  <p>Prijave, odluke i upis novih članova.</p>
+  <div class="buttons">
+    <button type="button" (click)="load()" [disabled]="loading() || busy()">Osveži</button>
+    @if (api.hasRole('HR')) {
+      <button type="button" class="primary" (click)="showForm.set(!showForm())"
+        [attr.aria-expanded]="showForm()" [disabled]="busy()">Novi kandidat</button>
+    }
+  </div>
+</div>
+<p class="note">Evidentiraju se odluke donete van portala, uz referencu na zapisnik.</p>
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+@if (showForm()) {
+  <form class="panel" (submit)="create($event)">
+    <h2>Evidencija kandidata</h2>
+    <div class="fields">
+      <label>Ime<input name="firstName" required maxlength="100" autocomplete="off"></label>
+      <label>Prezime<input name="lastName" required maxlength="100" autocomplete="off"></label>
+    </div>
+    <label>Obrazloženje<textarea name="description" required maxlength="2000" rows="3"></textarea></label>
+    <div class="buttons">
+      <button type="submit" class="primary" [disabled]="busy()">Sačuvaj kandidata</button>
+      <button type="button" (click)="showForm.set(false)" [disabled]="busy()">Odustani</button>
+    </div>
+  </form>
+}
+@if (loading()) { <p role="status">Učitavanje kandidata…</p> }
+@else if (records().length === 0) {
+  <div class="panel"><h2>Nema evidentiranih kandidata</h2><p>Kandidati će se pojaviti nakon unosa HR-a.</p></div>
+} @else {
+  <div class="records" aria-label="Predmeti prijema">
+    @for (record of records(); track record.id) {
+      <button class="record" type="button" (click)="select(record)" [disabled]="busy()"
+        [attr.aria-pressed]="selected()?.id === record.id">
+        <strong>{{ record.firstName }} {{ record.lastName }}</strong>
+        <span class="stage">{{ stages[record.stage] }}</span>
+        <span>{{ record.createdAt | date:'dd.MM.yyyy.' }}</span>
+      </button>
+    }
+  </div>
+}
+<div class="pagination">
+  <button type="button" (click)="load(page() - 1)" [disabled]="page() === 0 || loading() || busy()">Prethodna</button>
+  <span>Strana {{ page() + 1 }}</span>
+  <button type="button" (click)="load(page() + 1)" [disabled]="records().length < 50 || loading() || busy()">Sledeća</button>
+</div>
+@if (selected(); as record) {
+  <section class="panel detail" aria-label="Detalji predmeta">
+    <h2>{{ record.firstName }} {{ record.lastName }}</h2>
+    <p class="stage">{{ stages[record.stage] }}</p>
+    <p class="description">{{ record.description }}</p>
+    @if (actions(record).length > 0) {
+      <label>Referenca zapisnika ili odluke
+        <input #reference [value]="referenceText()" (input)="referenceText.set(reference.value)"
+          maxlength="300" placeholder="Na primer HR-2026-01" required>
+      </label>
+      <p class="note">Proverite odluku i referencu pre evidentiranja.</p>
+      <div class="buttons">
+        @for (action of actions(record); track action.label) {
+          <button type="button" (click)="decide(record, action, referenceText())"
+            [disabled]="busy() || !referenceText().trim()">{{ action.label }}</button>
+        }
+      </div>
+    }
+    <h3>Istorija predmeta</h3>
+    <ol>
+      @for (event of history(); track event.version) {
+        <li><strong>{{ eventLabel(event.action) }}</strong>
+          <p>{{ event.decisionReference }}</p>
+          <small>{{ event.actor }} · {{ event.createdAt | date:'dd.MM.yyyy. HH:mm' }}</small>
+        </li>
+      }
+    </ol>
+  </section>
+}
+

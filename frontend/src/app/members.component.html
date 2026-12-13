@@ -1,0 +1,124 @@
+<div class="toolbar">
+  <p>Upisani članovi i istorija članstva.</p>
+  <button type="button" (click)="load()" [disabled]="busy() || loading()">Osveži knjigu</button>
+</div>
+@if (error()) { <p role="alert" class="error">{{ error() }}</p> }
+@if (notice()) { <p role="status" class="notice">{{ notice() }}</p> }
+<form class="panel filters" (submit)="filter($event)">
+  <label>Ime ili prezime
+    <input name="search" [value]="search()" maxlength="100" placeholder="Pretraži članove">
+  </label>
+  <label><span id="member-category-filter-label">Kategorija</span>
+    <select name="category" [value]="category()" aria-labelledby="member-category-filter-label">
+      <option value="">Sve kategorije</option>
+      @for (value of categoryValues; track value) { <option [value]="value">{{ categories[value] }}</option> }
+    </select>
+  </label>
+  <button type="submit" class="primary" [disabled]="loading() || busy()">Pretraži</button>
+</form>
+@if (loading()) { <p role="status">Učitavanje knjige članova…</p> }
+@else if (records().length === 0) {
+  <div class="panel"><h2>Nema članova za ovaj pregled</h2>
+    <p>Promenite filtere ili proverite da li je sekretar završio upis.</p></div>
+} @else {
+  <div class="records" aria-label="Knjiga članova">
+    @for (member of records(); track member.id) {
+      <button type="button" class="record" (click)="select(member.id)" [disabled]="busy()"
+        [attr.aria-pressed]="selected()?.id === member.id">
+        <strong>{{ member.firstName }} {{ member.lastName }}</strong>
+        <span class="stage">{{ categories[member.category] }}</span>
+        <span>{{ member.registeredAt | date:'dd.MM.yyyy.' }}</span>
+      </button>
+    }
+  </div>
+}
+<div class="pagination">
+  <button type="button" (click)="load(page() - 1)" [disabled]="page() === 0 || loading() || busy()">Prethodna</button>
+  <span>Strana {{ page() + 1 }}</span>
+  <button type="button" (click)="load(page() + 1)" [disabled]="records().length < 50 || loading() || busy()">Sledeća</button>
+</div>
+@if (detailLoading()) { <p role="status">Učitavanje profila…</p> }
+@if (selected(); as member) {
+  <section class="panel" aria-label="Profil člana">
+    <h2>{{ member.firstName }} {{ member.lastName }}</h2>
+    <p class="stage">{{ categories[member.category] }}</p>
+    <dl class="profile">
+      <div><dt>Datum upisa</dt><dd>{{ member.registeredAt | date:'dd.MM.yyyy.' }}</dd></div>
+      <div><dt>E-mail</dt><dd>{{ member.email || 'Nije unet' }}</dd></div>
+      <div><dt>Telefon</dt><dd>{{ member.phone || 'Nije unet' }}</dd></div>
+    </dl>
+    @if (api.hasRole('SECRETARY')) {
+      <details>
+        <summary>Nalog i pristup</summary>
+        @if (accountLink()?.identity; as identity) {
+          <p class="note">Povezan nalog: <code>{{ identity.issuer }}</code> · <code>{{ identity.subject }}</code></p>
+          <p class="note">Povezao {{ identity.linkedBy }} · {{ identity.linkedAt | date:'dd.MM.yyyy. HH:mm' }}</p>
+          <form (submit)="updateAccountLink($event, member, true)">
+            <label>Razlog ukidanja veze<input name="reference" required maxlength="300"></label>
+            <button type="submit" [disabled]="busy()">Ukinite vezu</button>
+          </form>
+        } @else {
+          <p class="note">Pozivnica važi 72 sata i može se iskoristiti jednom. Član se prijavljuje preko BEST naloga i sam povezuje identitet. E-mail nije dokaz identiteta.</p>
+          <form (submit)="updateAccountLink($event, member, false)">
+            <label>Referenca odobrenog poziva/upisa<input name="reference" required maxlength="300"></label>
+            <button type="submit" [disabled]="busy()">Kreiraj pozivnicu</button>
+          </form>
+          @if (accountInvitation(); as invitation) {
+            <p class="note">Važi do {{ invitation.expiresAt | date:'dd.MM.yyyy. HH:mm' }}. Prikažite ili dostavite ovaj kod samo članu:</p>
+            <p><code>{{ invitation.token }}</code></p>
+          }
+        }
+        @if (accountLink()?.history?.length) {
+          <h3>Istorija veze naloga</h3>
+          <ol>@for (event of accountLink()!.history; track event.createdAt + event.action) {
+            <li><strong>{{ event.action === 'LINKED' ? 'Povezan' : 'Veza ukinuta' }}</strong>
+              <p>{{ event.reference }}</p><small>{{ event.actor }} · {{ event.createdAt | date:'dd.MM.yyyy. HH:mm' }}</small></li>
+          }</ol>
+        }
+      </details>
+      <details>
+        <summary>Uredi podatke člana</summary>
+        <form (submit)="save($event, member, false)">
+          <div class="fields">
+            <label>Ime<input name="firstName" [value]="member.firstName" required maxlength="100"></label>
+            <label>Prezime<input name="lastName" [value]="member.lastName" required maxlength="100"></label>
+            <label>E-mail<input name="email" [value]="member.email" type="email" maxlength="254"></label>
+            <label>Telefon<input name="phone" [value]="member.phone" type="tel" maxlength="40"></label>
+          </div>
+          <label>Razlog ispravke ili referenca
+            <input name="reference" required maxlength="300">
+          </label>
+          <button type="submit" [disabled]="busy()">Sačuvaj podatke</button>
+        </form>
+      </details>
+      @if (allowedCategories(member).length > 0) {
+        <details>
+          <summary>Evidentiraj promenu kategorije</summary>
+          <p class="note">Unesite kategoriju iz već donete odluke nadležnog organa i referencu te odluke.</p>
+          <form (submit)="save($event, member, true)">
+            <label><span id="member-category-label">Nova kategorija</span>
+              <select name="category" required aria-labelledby="member-category-label">
+                @for (category of allowedCategories(member); track category) {
+                  <option [value]="category">{{ categories[category] }}</option>
+                }
+              </select>
+            </label>
+            <label>Referenca odluke<input name="reference" required maxlength="300"></label>
+            <button type="submit" [disabled]="busy()">Evidentiraj kategoriju</button>
+          </form>
+        </details>
+      }
+    }
+    <app-member-organization [memberId]="member.id" [memberCategory]="member.category" />
+    <h3>Istorija člana</h3>
+    <ol>
+      @for (event of events(); track event.version) {
+        <li><strong>{{ eventLabel(event.action) }}</strong>
+          <p>{{ categories[event.category] }} · {{ event.reference }}</p>
+          <small>{{ event.actor }} · {{ event.createdAt | date:'dd.MM.yyyy. HH:mm' }}</small>
+        </li>
+      }
+    </ol>
+  </section>
+}
+

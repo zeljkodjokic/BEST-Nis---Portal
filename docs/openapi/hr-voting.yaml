@@ -1,0 +1,171 @@
+openapi: 3.1.0
+info:
+  title: BEST Portal — evidencija HR prava glasa
+  version: 0.4.0
+  description: >
+    Evidencija već donetih odluka. Čitaju HR, IO, NO i SECRETARY; piše SECRETARY uz sesiju i CSRF.
+    Pravo je vezano za jednu HR dodelu, bez automatskog prenosa na novu dodelu.
+    Periodi su poluotvoreni. Ovo nije izvršavanje glasanja ni dodela ovlašćenja nalogu.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /members/{id}/hr-voting:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Trenutno HR pravo, podobnost za buduća prijemna glasanja i istorija člana
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Nedozvoljena uloga }
+        '404': { description: Član nije pronađen }
+    post:
+      summary: Sekretar evidentira odluku o HR pravu glasa
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [departmentMembershipId, startsOn, reference]
+              properties:
+                departmentMembershipId: { type: string, format: uuid }
+                startsOn: { type: string, format: date }
+                endsOn: { $ref: '#/components/schemas/NullableDate' }
+                reference: { $ref: '#/components/schemas/Reference' }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '400': { description: Nevalidan unos, datum ili prazna referenca }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Potreban je SECRETARY i važeći CSRF token }
+        '404': { description: Član nije pronađen }
+        '409': { description: Nepodobna kategorija, tuđa/nevažeća HR dodela, period van dodele ili preklapanje }
+  /organization/hr-voting/{id}/end:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      summary: Sekretar evidentira prestanak prava, bez brisanja istorije
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Change'
+                - type: object
+                  required: [endsOn]
+                  properties:
+                    endsOn: { type: string, format: date }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '400': { description: Nevalidan unos }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Potreban je SECRETARY i važeći CSRF token }
+        '404': { description: Pravo nije pronađeno }
+        '409': { description: Zastarela verzija, poništen zapis ili nevažeće skraćenje perioda }
+  /organization/hr-voting/{id}/void:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      summary: Sekretar poništava pogrešan upis, bez brisanja istorije
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Change' }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '400': { description: Nevalidan unos }
+        '401': { description: Prijava je potrebna }
+        '403': { description: Potreban je SECRETARY i važeći CSRF token }
+        '404': { description: Pravo nije pronađeno }
+        '409': { description: Zastarela verzija ili već poništen upis }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: JSESSIONID }
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+    Csrf:
+      in: header
+      name: X-CSRF-TOKEN
+      required: true
+      description: Vrednost i headerName iz GET /session/csrf; uz isti session cookie
+      schema: { type: string }
+  responses:
+    Profile:
+      description: HR evidencija za člana na datum asOf u Europe/Belgrade
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Profile' }
+  schemas:
+    Reference:
+      type: string
+      minLength: 1
+      maxLength: 300
+      pattern: '\S'
+    NullableDate: { type: [string, 'null'], format: date }
+    Change:
+      type: object
+      required: [version, reference]
+      properties:
+        version: { type: integer, format: int64, minimum: 0 }
+        reference: { $ref: '#/components/schemas/Reference' }
+    Profile:
+      type: object
+      required: [asOf, hasVotingRight, eligibleForAdmission, entitlements, history]
+      properties:
+        asOf: { type: string, format: date }
+        hasVotingRight:
+          type: boolean
+          description: Postoji ACTIVE pravo i trenutna kategorija je YOUNG ili REGULAR
+        eligibleForAdmission:
+          type: boolean
+          description: hasVotingRight i REGULAR; samo status evidencije, bez prava predaje stvarnog glasa
+        entitlements:
+          type: array
+          items: { $ref: '#/components/schemas/Entitlement' }
+        history:
+          type: array
+          items: { $ref: '#/components/schemas/Event' }
+    Entitlement:
+      type: object
+      required: [id, departmentMembershipId, startsOn, endsOn, effectiveEndsOn, reference, version, voided, status]
+      properties:
+        id: { type: string, format: uuid }
+        departmentMembershipId: { type: string, format: uuid }
+        startsOn: { type: string, format: date }
+        endsOn: { $ref: '#/components/schemas/NullableDate' }
+        effectiveEndsOn:
+          allOf:
+            - $ref: '#/components/schemas/NullableDate'
+          description: Raniji kraj prava ili povezane HR dodele; status označava i poništavanje/nepostojeći presek
+        reference: { type: string }
+        version: { type: integer, format: int64, minimum: 0 }
+        voided: { type: boolean }
+        status:
+          type: string
+          enum: [ACTIVE, SCHEDULED, ENDED, VOIDED, MEMBERSHIP_VOIDED, OUTSIDE_MEMBERSHIP, INELIGIBLE_CATEGORY]
+    Event:
+      type: object
+      required: [entityId, version, action, actor, reference, startsOn, endsOn, createdAt]
+      properties:
+        entityId: { type: string, format: uuid }
+        version: { type: integer, format: int64, minimum: 0 }
+        action: { type: string, enum: [GRANTED, ENDED, VOIDED] }
+        actor: { type: string }
+        reference: { type: string }
+        startsOn: { type: string, format: date }
+        endsOn: { $ref: '#/components/schemas/NullableDate' }
+        createdAt: { type: string, format: date-time }

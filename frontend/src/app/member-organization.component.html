@@ -1,0 +1,135 @@
+<section aria-label="Mandati i departmani">
+  <div class="toolbar">
+    <h3>Mandati i departmani</h3>
+    <button type="button" (click)="load()" [disabled]="loading() || busy()">Osveži dodele</button>
+  </div>
+  <p class="note">Datum prestanka je prvi dan bez dodele. Podaci se evidentiraju na osnovu odluke.</p>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+  @if (loading()) { <p role="status">Učitavanje dodela…</p> }
+  @if (profile(); as profile) {
+    <h4>IO i NO</h4>
+    @if (profile.mandates.length === 0) { <p class="note">Nema evidentiranih mandata.</p> }
+    @for (mandate of profile.mandates; track mandate.id) {
+      <article class="assignment">
+        <strong>{{ mandate.label }}</strong><span class="stage">{{ status(mandate) }}</span>
+        <p>{{ mandate.startsOn | date:'dd.MM.yyyy.' }} – {{ mandate.endsOn | date:'dd.MM.yyyy.' }} · {{ mandate.reference }}</p>
+        @if (api.hasRole('SECRETARY') && !mandate.voided) {
+          @if (canEnd(mandate)) {
+            <details>
+              <summary>Evidentiraj prestanak mandata</summary>
+              <form (submit)="change($event, true, mandate)">
+                <label>Datum prestanka mandata<input name="endsOn" type="date" [value]="endDate(mandate)" required></label>
+                <label>Referenca odluke o prestanku<input name="reference" required maxlength="300"></label>
+                <button type="submit" [disabled]="busy()">Sačuvaj prestanak mandata</button>
+              </form>
+            </details>
+          }
+          <details>
+            <summary>Ispravi pogrešan upis mandata</summary>
+            <form (submit)="change($event, true, mandate, true)">
+              <label>Referenca ispravke mandata<input name="reference" required maxlength="300"></label>
+              <button type="submit" [disabled]="busy()">Poništi upis mandata</button>
+            </form>
+          </details>
+        }
+      </article>
+    }
+    @if (api.hasRole('SECRETARY') && memberCategory === 'REGULAR') {
+      <details>
+        <summary>Dodaj mandat</summary>
+        <form (submit)="assign($event, true)">
+          <label><span id="position-label">Pozicija</span>
+            <select name="positionCode" aria-labelledby="position-label" required>
+              @for (position of positions(); track position.code) {
+                <option [value]="position.code">{{ position.label }}</option>
+              }
+            </select>
+          </label>
+          <div class="fields">
+            <label>Početak mandata<input name="startsOn" type="date" [value]="today" required></label>
+            <label>Prestanak mandata<input name="endsOn" type="date" [value]="nextYear" required></label>
+          </div>
+          <label>Referenca izbora ili imenovanja<input name="reference" required maxlength="300"></label>
+          <button type="submit" [disabled]="busy()">Sačuvaj mandat</button>
+        </form>
+      </details>
+    }
+    <h4>Departmani</h4>
+    @if (profile.departments.length === 0) { <p class="note">Nema evidentirane pripadnosti departmanu.</p> }
+    @for (membership of profile.departments; track membership.id) {
+      <article class="assignment">
+        <strong>{{ departments[membership.department] }}</strong><span class="stage">{{ status(membership) }}</span>
+        <p>{{ membership.startsOn | date:'dd.MM.yyyy.' }} –
+          {{ membership.endsOn ? (membership.endsOn | date:'dd.MM.yyyy.') : 'do prestanka' }} · {{ membership.reference }}</p>
+        @if (api.hasRole('SECRETARY') && !membership.voided) {
+          @if (canEnd(membership)) {
+            <details>
+              <summary>Evidentiraj prestanak u departmanu</summary>
+              <form (submit)="change($event, false, membership)">
+                <label>Datum prestanka u departmanu<input name="endsOn" type="date" [value]="endDate(membership)" required></label>
+                <label>Referenca prestanka u departmanu<input name="reference" required maxlength="300"></label>
+                <button type="submit" [disabled]="busy()">Sačuvaj prestanak u departmanu</button>
+              </form>
+            </details>
+          }
+          <details>
+            <summary>Ispravi pogrešan upis u departman</summary>
+            <form (submit)="change($event, false, membership, true)">
+              <label>Referenca ispravke u departmanu<input name="reference" required maxlength="300"></label>
+              <button type="submit" [disabled]="busy()">Poništi upis u departman</button>
+            </form>
+          </details>
+        }
+      </article>
+    }
+    @if (api.hasRole('SECRETARY') && (memberCategory === 'YOUNG' || memberCategory === 'REGULAR')) {
+      <details>
+        <summary>Dodaj pripadnost departmanu</summary>
+        <form #departmentForm (submit)="assign($event, false)">
+          <label><span id="department-label">Departman</span>
+            <select name="department" (change)="loadHeads(departmentForm)" aria-labelledby="department-label" required>
+              <option value="" disabled selected>Izaberite departman</option>
+              @for (code of departmentCodes; track code) { <option [value]="code">{{ departments[code] }}</option> }
+            </select>
+          </label>
+          <div class="fields">
+            <label>Početak u departmanu<input name="startsOn" type="date" [value]="today" (change)="loadHeads(departmentForm)" required></label>
+            <label>Prestanak u departmanu (opciono)<input name="endsOn" type="date"></label>
+          </div>
+          <label><span id="head-label">Odgovorni potpredsednik</span>
+            <select name="approvingMandateId" aria-labelledby="head-label" required>
+              <option value="" disabled selected>Izaberite mandat potpredsednika</option>
+              @for (head of heads(); track head.id) {
+                <option [value]="head.id">{{ head.firstName }} {{ head.lastName }} · {{ head.label }}</option>
+              }
+            </select>
+          </label>
+          @if (headsLoading()) { <p role="status">Provera mandata potpredsednika…</p> }
+          @if (headLookupComplete() && heads().length === 0) {
+            <p class="note">Za izabrani departman i datum nije evidentiran mandat potpredsednika.</p>
+          }
+          <p class="note">Pripadnost HR-u i posebno pravo glasa vode se zasebno.</p>
+          <label>Referenca odluke potpredsednika<input name="reference" required maxlength="300"></label>
+          <button type="submit" [disabled]="busy() || headsLoading() || heads().length === 0">Sačuvaj pripadnost</button>
+        </form>
+      </details>
+    }
+    <app-member-hr-voting [memberId]="memberId" [memberCategory]="memberCategory" [departments]="profile.departments" />
+    @if (profile.history.length > 0) {
+      <details>
+        <summary>Istorija dodela</summary>
+        <ol>
+          @for (event of profile.history; track event.entityId + ':' + event.version) {
+            <li><strong>{{ actionLabel(event.action) }} · {{ assignmentLabel(event.assignmentCode) }}</strong>
+              <p>{{ event.startsOn | date:'dd.MM.yyyy.' }} –
+                {{ event.endsOn ? (event.endsOn | date:'dd.MM.yyyy.') : 'do prestanka' }} · {{ event.reference }}</p>
+              <small>{{ event.actor }} · {{ event.createdAt | date:'dd.MM.yyyy. HH:mm' }}</small>
+            </li>
+          }
+        </ol>
+      </details>
+    }
+  }
+</section>
+

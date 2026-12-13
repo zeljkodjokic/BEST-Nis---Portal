@@ -1,0 +1,88 @@
+<section aria-label="HR pravo glasa">
+  <div class="toolbar">
+    <h3>HR pravo glasa</h3>
+    <button type="button" (click)="load()" [disabled]="loading() || busy()">Osveži HR prava</button>
+  </div>
+  <p class="note">Članstvo u HR departmanu samo po sebi ne daje pravo glasa. Ovde se evidentiraju već donete odluke.</p>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+  @if (loading()) { <p role="status">Učitavanje HR prava glasa…</p> }
+  @if (profile(); as profile) {
+    <div class="voting-status" role="status">
+      <strong>{{ profile.hasVotingRight ? 'Ima HR pravo glasa' : 'Nema važećeg HR prava glasa' }}</strong>
+      <p>Stanje na {{ profile.asOf | date:'dd.MM.yyyy.' }}
+        {{ profile.eligibleForAdmission ? 'Ispunjava i uslov redovnog članstva za prijemna glasanja.' : 'Za prijemna glasanja potrebni su važeće HR pravo glasa i redovno članstvo.' }}</p>
+    </div>
+    @if (profile.entitlements.length === 0) { <p class="note">Nema evidentiranih HR prava glasa.</p> }
+    @for (right of profile.entitlements; track right.id) {
+      <article class="assignment">
+        <strong>HR pravo glasa</strong><span class="stage">{{ statusLabel(right.status) }}</span>
+        <p>{{ right.startsOn | date:'dd.MM.yyyy.' }} –
+          {{ right.effectiveEndsOn ? (right.effectiveEndsOn | date:'dd.MM.yyyy.') : 'do prestanka HR dodele ili prava' }} · {{ right.reference }}</p>
+        @if (right.effectiveEndsOn !== right.endsOn) {
+          <p class="note">Važenje je ograničeno prestankom HR dodele. Izvorna odluka ostaje u istoriji.</p>
+        }
+        @if (api.hasRole('SECRETARY') && !right.voided) {
+          <div class="right-actions">
+            @if (canEnd(right)) {
+              <button type="button" (click)="edit(right, false)" [disabled]="busy()">Evidentiraj prestanak HR prava</button>
+            }
+            <button type="button" (click)="edit(right, true)" [disabled]="busy()">Ispravi pogrešan upis HR prava</button>
+          </div>
+        }
+      </article>
+    }
+    @if (change(); as change) {
+      <form class="assignment" (submit)="saveChange($event)">
+        <h4>{{ change.voided ? 'Ispravka pogrešnog upisa HR prava' : 'Prestanak HR prava glasa' }}</h4>
+        <p class="note">Odluka: {{ change.record.reference }} · početak {{ change.record.startsOn | date:'dd.MM.yyyy.' }}</p>
+        @if (!change.voided) {
+          <label>Prestanak HR prava glasa<input type="date" [formField]="changeForm.endsOn"></label>
+        }
+        <label>Referenca prestanka ili ispravke HR prava<input [formField]="changeForm.reference"></label>
+        <div class="right-actions">
+          <button type="submit" [disabled]="busy() || changeForm().invalid()">{{ change.voided ? 'Poništi pogrešan upis HR prava' : 'Sačuvaj prestanak HR prava' }}</button>
+          <button type="button" (click)="this.change.set(null)" [disabled]="busy()">Odustani</button>
+        </div>
+      </form>
+    }
+    @if (canGrant()) {
+      <details>
+        <summary>Evidentiraj HR pravo glasa</summary>
+        <p class="note">Unesite odluku postojećih HR glasača i potpredsednika za HR. Pravo se vezuje samo za izabranu HR dodelu i ne prenosi se pri ponovnom pristupanju departmanu.</p>
+        <form (submit)="grant($event)">
+          <label><span id="hr-voting-membership-label">HR dodela</span>
+            <select [formField]="grantForm.departmentMembershipId" (change)="selectMembership()" aria-labelledby="hr-voting-membership-label">
+              <option value="" disabled>Izaberite HR dodelu</option>
+              @for (membership of eligibleMemberships(); track membership.id) {
+                <option [value]="membership.id">{{ membership.startsOn | date:'dd.MM.yyyy.' }} – {{ membership.endsOn ? (membership.endsOn | date:'dd.MM.yyyy.') : 'do prestanka' }} · {{ membership.reference }}</option>
+              }
+            </select>
+          </label>
+          <div class="fields">
+            <label>Početak HR prava glasa<input type="date" [formField]="grantForm.startsOn"></label>
+            <label>Prestanak HR prava glasa (opciono)<input type="date" [formField]="grantForm.endsOn"></label>
+          </div>
+          <p class="note">Za HR dodelu sa datumom prestanka i pravo mora imati kraj unutar tog perioda. Datum prestanka je prvi dan bez prava.</p>
+          <label>Referenca odluke o HR pravu glasa<input [formField]="grantForm.reference"></label>
+          <button type="submit" [disabled]="busy() || grantForm().invalid()">Sačuvaj HR pravo glasa</button>
+        </form>
+      </details>
+    } @else if (api.hasRole('SECRETARY')) {
+      <p class="note">Za novo pravo potrebni su mladi ili redovni član i neponištena HR dodela koja još nije završena.</p>
+    }
+    @if (profile.history.length > 0) {
+      <details>
+        <summary>Istorija HR prava glasa</summary>
+        <ol>
+          @for (event of profile.history; track event.entityId + ':' + event.version) {
+            <li><strong>{{ actionLabel(event.action) }}</strong>
+              <p>{{ event.startsOn | date:'dd.MM.yyyy.' }} – {{ event.endsOn ? (event.endsOn | date:'dd.MM.yyyy.') : 'do prestanka' }} · {{ event.reference }}</p>
+              <small>{{ event.actor }} · {{ event.createdAt | date:'dd.MM.yyyy. HH:mm' }}</small>
+            </li>
+          }
+        </ol>
+      </details>
+    }
+  }
+</section>

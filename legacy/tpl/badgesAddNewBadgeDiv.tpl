@@ -1,0 +1,1 @@
+<center>    <div>        <form action="" method="POST">            <label>Izaberite sliku:</label> <INPUT NAME="userfile" TYPE="file">            <input type="button" name="Upload" value="Dodaj Bedž" class="formbutton">        </form>    </div>    <center>
